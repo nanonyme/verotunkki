@@ -54,6 +54,6 @@ export function getSellYears<T extends Pick<Transaction, 'selldate'>>(
   return Array.from(years).sort((a, b) => a - b);
 }
 
-export { calculateFIFOCapitalGains, calculateFIFOTransactions, normalizeNamesByIsin };
+export { calculateFIFOCapitalGains, calculateFIFOTransactions };
 export type { CapitalResults, Operation };
 
