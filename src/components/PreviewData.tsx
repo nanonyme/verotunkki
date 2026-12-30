@@ -10,8 +10,8 @@ import FormControl from '@mui/material/FormControl';
 import { Dropzone } from './Dropzone';
 import { FileObject } from 'react-mui-dropzone';
 import { Copyright } from './Copyright';
-import { getCoinbaseAsColumns, getDataCoinbase, getDataCoinbasePro, getDataDegiro, getDataNordnet } from '../utils/parsers/loadTransactions'
-import { CoinbaseHeaders, CoinbaseProHeaders, DegiroHeaders, NordnetHeaders } from '../utils/parsers/types';
+import { getCoinbaseAsColumns, getDataCoinbase, getDataCoinbasePro, getDataDegiro, getDataNordnet, getDataNordea } from '../utils/parsers/loadTransactions'
+import { CoinbaseHeaders, CoinbaseProHeaders, DegiroHeaders, NordnetHeaders, NordeaHeaders } from '../utils/parsers/types';
 import { ResultTable } from './ResultTable'
 import { ColumnDataCrypto, ColumnDataSecurity, ColumnDataTransaction, columnsCrypto, columnsSecurity } from './tableSettings';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -28,13 +28,14 @@ import MuiAlert, { AlertProps } from '@mui/material/Alert';
 import AlertTitle from '@mui/material/AlertTitle';
 import ResultCards from './ResultCards';
 const parsersCrypto = [getDataCoinbase, getDataCoinbasePro]
-const parsersSecurity = [getDataDegiro, getDataNordnet]
+const parsersSecurity = [getDataDegiro, getDataNordnet, getDataNordea]
 
 export interface rawDatas {
     Coinbase: CoinbaseHeaders[]
     CoinbasePro: CoinbaseProHeaders[]
     Degiro: DegiroHeaders[]
     Nordnet: NordnetHeaders[]
+    Nordea: NordeaHeaders[]
 }
 
 export interface calculatedResultsType {
@@ -290,7 +291,7 @@ const PreviewData = ({ mode }: Props) => {
                     {results.length > 0 && <ResultCards results={filteredCalculatedResults} />}
 
                     <Typography alignSelf="flex-start" sx={{ pl: 4, pt: 0 }} component="p">
-                        {mode === 'CRYPTO' ? "Tuetut lähteet: Coinbase, Coinbase Pro" : "Tuetut lähteet: Nordnet, Degiro"}
+                        {mode === 'CRYPTO' ? "Tuetut lähteet: Coinbase, Coinbase Pro" : "Tuetut lähteet: Nordnet, Degiro, Nordea"}
 
                     </Typography>
                     <Typography alignSelf="flex-start" sx={{ pl: 4, mt: 0 }} component="p">

@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 const relativePath = path.relative(process.cwd(), './tests/files');
-import { getCoinbaseAsColumns, getDataCoinbase, getDataCoinbasePro, parseCoinbaseCSV, parseCoinbaseProCSV, parseDegiroCSV, parseNordnetCSV, prepareCoinbaseForFIFO, prepareDegiroForFIFO } from '../src/utils/parsers/loadTransactions'
+import { getCoinbaseAsColumns, getDataCoinbase, getDataCoinbasePro, parseCoinbaseCSV, parseCoinbaseProCSV, parseDegiroCSV, parseNordnetCSV, parseNordeaCSV, getNordeaAsColumns, prepareCoinbaseForFIFO, prepareDegiroForFIFO } from '../src/utils/parsers/loadTransactions'
 import _ from 'lodash'
 import { calculateFIFOTransactions } from '../src/utils/fifo';
 import { rawDatas, resultFromParse } from '../src/components/PreviewData';
@@ -200,6 +200,85 @@ describe('FromCSV To FIFO result', () => {
         expect(JSON.parse(tmp2)).toEqual(
             (JSON.parse(fs.readFileSync(`${relativePath}/sortIssueRaw.json`, 'utf-8')))
         )
+    })
+});
+
+
+
+describe('Nordea', () => {
+    const nordeaCSV = fs.readFileSync(`${relativePath}/transactionsNordea.csv`, 'utf-8')
+
+    it('parses buy and sell rows and skips osinko', async () => {
+        const records = await parseNordeaCSV(nordeaCSV)
+        // 3 non-dividend rows: Osto (stock), Myynti (stock), Osto (fund)
+        expect(records).toHaveLength(3)
+        expect(records[0].transactionType).toBe('Osto')
+        expect(records[1].transactionType).toBe('Myynti')
+        expect(records[2].transactionType).toBe('Osto')
+    })
+
+    it('parses Finnish decimal notation correctly', async () => {
+        const records = await parseNordeaCSV(nordeaCSV)
+        expect(records[0].price).toBeCloseTo(4.5)
+        expect(records[0].quantity).toBe(100)
+        expect(records[0].commission).toBeCloseTo(3.0)
+        expect(records[0].otherCosts).toBeCloseTo(0.25)
+        expect(records[0].totalEur).toBeCloseTo(453.25)
+    })
+
+    it('parses standard DD.MM.YYYY settlement dates', async () => {
+        const records = await parseNordeaCSV(nordeaCSV)
+        expect(records[0].settlementDate).toEqual(new Date('2023-01-17'))
+        expect(records[1].settlementDate).toEqual(new Date('2023-02-22'))
+    })
+
+    it('parses fund datetime settlement date format', async () => {
+        const records = await parseNordeaCSV(nordeaCSV)
+        const fundRow = records[2]
+        expect(fundRow.settlementDate.getFullYear()).toBe(2026)
+        expect(fundRow.settlementDate.getMonth()).toBe(7) // August = 7 (0-indexed)
+        expect(fundRow.settlementDate.getDate()).toBe(22)
+    })
+
+    it('falls back to settlement market value when trading market value is zero (fund)', async () => {
+        const records = await parseNordeaCSV(nordeaCSV)
+        const fundRow = records[2]
+        // col 12 is 0, col 14 is -100 → effectiveMarketValue = 100
+        expect(fundRow.marketValueSettlement).toBeCloseTo(100)
+        expect(fundRow.totalEur).toBeCloseTo(100)
+    })
+
+    it('maps to ColumnDataSecurity correctly', async () => {
+        const records = await parseNordeaCSV(nordeaCSV)
+        const columns = getNordeaAsColumns(records)
+        expect(columns).toHaveLength(3)
+
+        const buy = columns[0]
+        expect(buy.operation).toBe('BUY')
+        expect(buy.tuote).toBe('NOKIA OYJ')
+        expect(buy.isin).toBe('FI0009000681')
+        expect(buy.maara).toBe(100)
+        expect(buy.kurssi).toBe('4.5 EUR')
+
+        const sell = columns[1]
+        expect(sell.operation).toBe('SELL')
+        expect(sell.maara).toBe(50)
+    })
+
+    it('rejects a non-Nordea CSV', async () => {
+        const degrioCSV = fs.readFileSync(`${relativePath}/transactionsDegiro.csv`, 'utf-8')
+        await expect(parseNordeaCSV(degrioCSV)).rejects.toThrowError(TypeError)
+    })
+
+    it('produces Operations that FIFO can process', async () => {
+        const records = await parseNordeaCSV(nordeaCSV)
+        const columns = getNordeaAsColumns(records)
+        const { parseColumnDataToFIFO } = await import('../src/utils/parsers/helpers')
+        const ops = parseColumnDataToFIFO(columns as ColumnDataSecurity[], {} as rawDatas)
+        // 2 stock ops + 1 fund op = 3 total; FIFO should run without throwing
+        expect(ops).toHaveLength(3)
+        expect(ops[0].type).toBe('BUY')
+        expect(ops[1].type).toBe('SELL')
     })
 });
 

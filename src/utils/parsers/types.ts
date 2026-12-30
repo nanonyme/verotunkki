@@ -155,3 +155,24 @@ export const NordnetHeaderValues = [
   'Vahvistusnumero', 'Valityspalkkio',
   'ValityspalkkioValuutta'
 ]
+
+export interface NordeaHeaders {
+  readonly id: string;
+  orderNumber: string;
+  transactionType: string;
+  securityName: string;
+  isinCode: string;
+  tradingSymbol: string;
+  exchange: string;
+  settlementDate: Date;
+  quantity: number;
+  price: number;
+  priceCurrency: string;
+  marketValueSettlement: number;
+  commission: number;
+  otherCosts: number;
+  totalEur: number;
+  Source: "Nordea";
+  Error?: string;
+}
+
