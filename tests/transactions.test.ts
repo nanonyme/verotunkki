@@ -1,5 +1,5 @@
 import { Operation } from '../src/utils/fifo';
-import { calculateFIFOTransactions, calculateFIFOCapitalGains, filterTransactionsByYear, getSellYears } from '../src/utils/fifo';
+import { calculateFIFOTransactions, calculateFIFOCapitalGains, filterTransactionsByYear, getSellYears, normalizeNamesByIsin } from '../src/utils/fifo';
 
 describe('calculateFIFO', () => {
   it('calculates FIFO transactions details with multiple tickers', () => {
@@ -485,5 +485,73 @@ describe('getSellYears', () => {
 
   it('deduplicates years when multiple transactions share the same sell year', () => {
     expect(getSellYears(sampleTransactions.filter(t => new Date(t.selldate).getFullYear() === 2020))).toEqual([2020]);
+  });
+});
+
+type FakeRow = { id: string; tuote: string; paivays: Date; isin?: string; operation: string };
+
+const makeRow = (overrides: Partial<FakeRow> & { tuote: string; paivays: Date }): FakeRow => ({
+  id: 'x',
+  operation: 'BUY',
+  ...overrides,
+});
+
+describe('normalizeNamesByIsin', () => {
+  it('renames all entries for an ISIN to the latest name', () => {
+    const rows: FakeRow[] = [
+      makeRow({ tuote: 'Old Fund Name', paivays: new Date('2022-01-01'), isin: 'FI0001' }),
+      makeRow({ tuote: 'Old Fund Name', paivays: new Date('2023-06-01'), isin: 'FI0001' }),
+      makeRow({ tuote: 'New Fund Name', paivays: new Date('2024-03-01'), isin: 'FI0001', operation: 'SELL' }),
+    ];
+    const result = normalizeNamesByIsin(rows);
+    expect(result.map(r => r.tuote)).toEqual(['New Fund Name', 'New Fund Name', 'New Fund Name']);
+  });
+
+  it('leaves entries without an ISIN unchanged', () => {
+    const rows: FakeRow[] = [
+      makeRow({ tuote: 'Crypto A', paivays: new Date('2023-01-01') }),
+      makeRow({ tuote: 'Crypto A Renamed', paivays: new Date('2024-01-01') }),
+    ];
+    const result = normalizeNamesByIsin(rows);
+    expect(result.map(r => r.tuote)).toEqual(['Crypto A', 'Crypto A Renamed']);
+  });
+
+  it('leaves entries with an empty-string ISIN unchanged', () => {
+    const rows: FakeRow[] = [
+      makeRow({ tuote: 'Fund X', paivays: new Date('2023-01-01'), isin: '' }),
+      makeRow({ tuote: 'Fund X Renamed', paivays: new Date('2024-01-01'), isin: '' }),
+    ];
+    const result = normalizeNamesByIsin(rows);
+    expect(result.map(r => r.tuote)).toEqual(['Fund X', 'Fund X Renamed']);
+  });
+
+  it('normalizes multiple ISINs independently', () => {
+    const rows: FakeRow[] = [
+      makeRow({ tuote: 'Alpha v1', paivays: new Date('2022-01-01'), isin: 'FI0001' }),
+      makeRow({ tuote: 'Alpha v2', paivays: new Date('2024-01-01'), isin: 'FI0001' }),
+      makeRow({ tuote: 'Beta v1', paivays: new Date('2022-06-01'), isin: 'FI0002' }),
+      makeRow({ tuote: 'Beta v2', paivays: new Date('2023-06-01'), isin: 'FI0002' }),
+    ];
+    const result = normalizeNamesByIsin(rows);
+    expect(result.map(r => r.tuote)).toEqual(['Alpha v2', 'Alpha v2', 'Beta v2', 'Beta v2']);
+  });
+
+  it('is a no-op when all entries for an ISIN already share the same name', () => {
+    const rows: FakeRow[] = [
+      makeRow({ tuote: 'Stable Fund', paivays: new Date('2022-01-01'), isin: 'FI0003' }),
+      makeRow({ tuote: 'Stable Fund', paivays: new Date('2023-01-01'), isin: 'FI0003' }),
+    ];
+    const result = normalizeNamesByIsin(rows);
+    expect(result).toEqual(rows);
+  });
+
+  it('preserves all other fields when renaming', () => {
+    const rows: FakeRow[] = [
+      makeRow({ id: 'row1', tuote: 'Old Name', paivays: new Date('2022-01-01'), isin: 'FI0004', operation: 'BUY' }),
+      makeRow({ id: 'row2', tuote: 'New Name', paivays: new Date('2024-01-01'), isin: 'FI0004', operation: 'SELL' }),
+    ];
+    const result = normalizeNamesByIsin(rows);
+    expect(result[0]).toMatchObject({ id: 'row1', operation: 'BUY', tuote: 'New Name', isin: 'FI0004' });
+    expect(result[1]).toMatchObject({ id: 'row2', operation: 'SELL', tuote: 'New Name', isin: 'FI0004' });
   });
 });
