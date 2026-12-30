@@ -57,7 +57,7 @@ describe("compontents render", () => {
             'VEROTUNKKI'
         )
         const supportedText = component.getByText(
-            'Tuetut lähteet: Nordnet, Degiro'
+            'Tuetut lähteet: Nordnet, Degiro, Nordea'
         )
         expect(supportedText).toBeDefined()
         expect(component.container).toHaveTextContent('Tarkista tiedot aina itse virheiden varalta.')

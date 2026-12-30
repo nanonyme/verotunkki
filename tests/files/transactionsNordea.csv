@@ -1,0 +1,5 @@
+Toimeksiantonumero;Tapahtumatyyppi;Nimi;ISIN koodi;Kaupankäyntitunnus;Pörssi;Kauppapäivä;Maksupäivä;Määrä;Kurssi;Valuutta;Valuuttakurssi;Markkina-arvo kaupankäyntivaluutassa;Valuutta;Markkina-arvo selvitysvaluutassa;Valuutta;Palkkio;Valuutta;Muut kulut;Valuutta;Yhteensä;Valuutta;Yhteensä EUR;Valuutta
+12345;Osto;NOKIA OYJ;FI0009000681;NOKIA;XHEL;15.01.2023;17.01.2023;100;4,50;EUR;1,00;-450,00;EUR;-450,00;EUR;3,00;EUR;0,25;EUR;-453,25;EUR;-453,25;EUR
+12346;Myynti;NOKIA OYJ;FI0009000681;NOKIA;XHEL;20.02.2023;22.02.2023;50;5,00;EUR;1,00;250,00;EUR;250,00;EUR;3,00;EUR;0,25;EUR;246,75;EUR;246,75;EUR
+FUND01;Osto;NORDEA SÄÄSTÖ 25 KASVU;FI1234567890;-;;Thu Aug 20 00:00:00 CEST 2026;Thu Aug 22 00:00:00 CEST 2026;6,1261;16,32365;EUR;1,00;0;EUR;-100,00;EUR;0;EUR;0;EUR;0;EUR;-100,00;EUR
+FUND02;osinko;NOKIA OYJ;FI0009000681;NOKIA;XHEL;01.03.2023;03.03.2023;0;0;EUR;1,00;0;EUR;25,00;EUR;0;EUR;0;EUR;25,00;EUR;25,00;EUR

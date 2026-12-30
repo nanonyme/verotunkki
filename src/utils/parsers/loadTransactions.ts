@@ -2,7 +2,7 @@ import translateDegiro from './translations'
 import moment from 'moment';
 import 'moment-timezone';
 import { Operation } from '../fifo/types'
-import { DegiroHeaders, CoinbaseHeaders, CoinbaseProHeaders, CoinBaseProHeaderValues, CoinBaseHeaderValues, DegiroHeaderValues, NordnetHeaderValues, NordnetHeaders } from './types'
+import { DegiroHeaders, CoinbaseHeaders, CoinbaseProHeaders, CoinBaseProHeaderValues, CoinBaseHeaderValues, DegiroHeaderValues, NordnetHeaderValues, NordnetHeaders, NordeaHeaders } from './types'
 import { ColumnDataCrypto, ColumnDataSecurity } from '../../components/tableSettings'
 import _ from 'lodash';
 import { nanoid } from 'nanoid/async'
@@ -375,12 +375,146 @@ const prepareCoinbaseProForFIFO = (rawData: CoinbaseProHeaders[]): Operation[] =
         })
 }
 
+/**
+ *
+ * ************NORDEA FUNCTIONS********************
+ *
+ */
+
+const NORDEA_BUY_TYPES = new Set(['Osto', 'Buy', 'Merkintä', 'Subscription', 'Säästösopimus'])
+const NORDEA_SELL_TYPES = new Set(['Myynti', 'Sell', 'Lunastus', 'Redemption'])
+
+/** Replace Finnish comma decimal separator and remove spaces, then parse as float. */
+const parseNordeaDecimal = (value: string): number => {
+    if (!value || value.trim() === '' || value.trim() === '-') return 0
+    return parseFloat(value.trim().replace(/\s/g, '').replace(',', '.'))
+}
+
+/**
+ * Parse Nordea date strings: DD.MM.YYYY or the fund datetime "Thu Aug 20 00:00:00 CEST 2026".
+ * Returns a Date (midnight UTC) or null if the value is empty/dash.
+ */
+const parseNordeaDate = (value: string): Date | null => {
+    const v = value.trim()
+    if (!v || v === '-') return null
+    // Standard Finnish format
+    const standard = moment.utc(v, 'DD.MM.YYYY', true)
+    if (standard.isValid()) return standard.toDate()
+    // Fund datetime format: "Thu Aug 22 00:00:00 CEST 2026" — extract month, day, year
+    const m = v.match(/\w{3}\s+(\w{3})\s+(\d{1,2})\s+\d{2}:\d{2}:\d{2}\s+\w+\s+(\d{4})/)
+    if (m) {
+        const dt = moment.utc(`${m[1]} ${m[2]} ${m[3]}`, 'MMM D YYYY', true)
+        if (dt.isValid()) return dt.toDate()
+    }
+    return null
+}
+
+const parseNordeaCSV = async (input: string): Promise<NordeaHeaders[]> => {
+    const parse = await loadParser()
+    const rows: string[][] = []
+    const tmp = parse(input, {
+        delimiter: ';',
+        columns: false,
+        trim: true,
+        relax_column_count: true,
+    })
+    for await (const row of tmp) rows.push(row as string[])
+
+    if (rows.length === 0) {
+        throw TypeError('All headers not found in the provided Nordea file.')
+    }
+
+    // Validate header row — first field must be Toimeksiantonumero
+    const header = rows[0]
+    if (!header || header[0] !== 'Toimeksiantonumero') {
+        throw TypeError('All headers not found in the provided Nordea file.')
+    }
+
+    const dataRows = rows.slice(1)
+    const results: NordeaHeaders[] = []
+
+    for (const row of dataRows) {
+        if (row.length < 23) continue
+
+        const txType = row[1].trim()
+        // Skip dividends and other non-trade events
+        if (!NORDEA_BUY_TYPES.has(txType) && !NORDEA_SELL_TYPES.has(txType)) continue
+
+        const settlementRaw = row[7].trim() || row[6].trim()
+        const settlementDate = parseNordeaDate(settlementRaw)
+        if (!settlementDate) continue
+
+        const marketValueTrading = parseNordeaDecimal(row[12])
+        const marketValueSettlement = parseNordeaDecimal(row[14])
+        const totalEurRaw = parseNordeaDecimal(row[22])
+        const totalRaw = parseNordeaDecimal(row[20])
+
+        const effectiveMarketValue = marketValueTrading !== 0 ? Math.abs(marketValueTrading) : Math.abs(marketValueSettlement)
+        const effectiveTotalEur = totalEurRaw !== 0 ? Math.abs(totalEurRaw) : Math.abs(totalRaw)
+
+        results.push({
+            id: await nanoid(10),
+            orderNumber: row[0].trim(),
+            transactionType: txType,
+            securityName: row[2].trim(),
+            isinCode: row[3].trim(),
+            tradingSymbol: row[4].trim() || '-',
+            exchange: row[5].trim(),
+            settlementDate,
+            quantity: Math.abs(parseNordeaDecimal(row[8])),
+            price: parseNordeaDecimal(row[9]),
+            priceCurrency: row[10].trim() || 'EUR',
+            marketValueSettlement: effectiveMarketValue,
+            commission: Math.abs(parseNordeaDecimal(row[16])),
+            otherCosts: Math.abs(parseNordeaDecimal(row[18])),
+            totalEur: effectiveTotalEur,
+            Source: 'Nordea',
+        })
+    }
+
+    if (results.length === 0 && dataRows.length > 0) {
+        throw TypeError('All headers not found in the provided Nordea file.')
+    }
+
+    return results
+}
+
+const getNordeaAsColumns = (records: NordeaHeaders[]): ColumnDataSecurity[] => {
+    return records.map(record => {
+        const isBuy = NORDEA_BUY_TYPES.has(record.transactionType)
+        const totalCosts = record.commission + record.otherCosts
+        return {
+            id: record.id,
+            paivays: record.settlementDate,
+            tuote: record.securityName,
+            isin: record.isinCode,
+            arvo: `${record.marketValueSettlement} EUR`,
+            maara: record.quantity,
+            kulut: `${totalCosts} EUR`,
+            kurssi: `${record.price} ${record.priceCurrency}`,
+            kokonaissumma: `${record.totalEur} EUR`,
+            operation: isBuy ? 'BUY' : 'SELL',
+        } as ColumnDataSecurity
+    })
+}
+
+const getDataNordea = async (input: string) => {
+    const orig = await parseNordeaCSV(input)
+    const column = getNordeaAsColumns(orig)
+    return {
+        orig: { Nordea: orig },
+        rows: column,
+    }
+}
+
 export {
     parseCoinbaseCSV,
     parseDegiroCSV,
     parseNordnetCSV,
+    parseNordeaCSV,
     getDegiroAsColumns,
     getCoinbaseAsColumns,
+    getNordeaAsColumns,
     prepareCoinbaseForFIFO,
     parseCoinbaseProCSV,
     getCoinbaseProAsColumns,
@@ -390,6 +524,7 @@ export {
     prepareDegiroForFIFO,
     getDataDegiro,
     getDataNordnet,
+    getDataNordea,
     getDataCoinbase,
     getDataCoinbasePro,
 }
